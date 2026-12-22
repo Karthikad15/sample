@@ -117,6 +117,13 @@
 
   // Saved 5-level progression
   const LEVEL_WAVES = [1, 2, 5, 8, 10];
+  const LEVEL_THEMES = [
+    { skyTop: "#1c1829", skyMid: "#5b3626", skyBot: "#b86b3a", waterTop: "#1d7a85", waterBot: "#0d3944" }, // L1: Dawn Courtyard
+    { skyTop: "#241926", skyMid: "#783f26", skyBot: "#d48844", waterTop: "#20949c", waterBot: "#0f4652" }, // L2: Sunlit Sanctum
+    { skyTop: "#13172b", skyMid: "#2e2b52", skyBot: "#734638", waterTop: "#268b9e", waterBot: "#0c3547" }, // L3: Twilight Vault
+    { skyTop: "#26121b", skyMid: "#6e2a29", skyBot: "#c26138", waterTop: "#1e857a", waterBot: "#0b3b38" }, // L4: Desert Sunset
+    { skyTop: "#0e1222", skyMid: "#222947", skyBot: "#5c422c", waterTop: "#28a0a8", waterBot: "#0c3642" }  // L5: Starlit Aqueduct
+  ];
   const savedProgress = (() => {
     try {
       return JSON.parse(localStorage.getItem("glyph_archimedes_progress") || "{}");
@@ -600,12 +607,13 @@
   function drawEgyptianEnvironment(timeSec) {
     const w = state.width;
     const h = state.height;
+    const theme = LEVEL_THEMES[getCurrentLevelNumber() - 1] || LEVEL_THEMES[0];
 
-    // 1. Warm desert sunset sky
+    // 1. Level-specific ancient temple sky
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#1c1829");
-    sky.addColorStop(0.45, "#4b2c25");
-    sky.addColorStop(0.82, "#8f5432");
+    sky.addColorStop(0, theme.skyTop);
+    sky.addColorStop(0.45, theme.skyMid);
+    sky.addColorStop(0.82, theme.skyBot);
     sky.addColorStop(1, "#2a1911");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
@@ -647,9 +655,8 @@
     // 4. Water Source at the bottom & Water Collection Tank at the top
     const canalTop = h * 0.86;
     const waterGrad = ctx.createLinearGradient(0, canalTop, 0, h);
-    waterGrad.addColorStop(0, "#1d7a85");
-    waterGrad.addColorStop(0.5, "#155c69");
-    waterGrad.addColorStop(1, "#0d3944");
+    waterGrad.addColorStop(0, theme.waterTop);
+    waterGrad.addColorStop(1, theme.waterBot);
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, canalTop, w, h - canalTop);
 
