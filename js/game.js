@@ -41,6 +41,8 @@
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const levelCards = document.querySelectorAll(".level-card");
+  const pumpUpBtn = document.getElementById("pumpUpBtn");
+  const pumpDownBtn = document.getElementById("pumpDownBtn");
 
   // Glyph definitions
   const GLYPHS = [
@@ -821,6 +823,24 @@
     },
     { passive: false }
   );
+
+  // Accessible hold-to-pump mouse/touch buttons
+  const bindPumpButton = (btn, keyCode) => {
+    const startHold = (e) => {
+      e.preventDefault();
+      state.keys[keyCode] = true;
+    };
+    const endHold = () => {
+      state.keys[keyCode] = false;
+    };
+    btn.addEventListener("mousedown", startHold);
+    btn.addEventListener("mouseup", endHold);
+    btn.addEventListener("mouseleave", endHold);
+    btn.addEventListener("touchstart", startHold, { passive: false });
+    btn.addEventListener("touchend", endHold);
+  };
+  bindPumpButton(pumpUpBtn, "KeyD");
+  bindPumpButton(pumpDownBtn, "KeyA");
 
   startBtn.addEventListener("click", startGame);
   startLevelBtn.addEventListener("click", startGame);

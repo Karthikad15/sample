@@ -46,6 +46,21 @@
     <main class="canvas-stage">
       <canvas id="gameCanvas"></canvas>
 
+      <!-- On-screen Beginner Controls Bar -->
+      <div class="controls-hud" aria-label="On-screen controls">
+        <div class="pump-controls">
+          <button id="pumpDownBtn" class="pump-btn" type="button" title="Reverse Pump (A / ←)">▼</button>
+          <span class="ctrl-pill"><strong>A / D</strong> or <strong>Scroll</strong>: Pump</span>
+          <button id="pumpUpBtn" class="pump-btn" type="button" title="Pump Water Up (D / →)">▲</button>
+        </div>
+        <div class="ctrl-hints">
+          <span class="ctrl-pill"><strong>Mouse</strong>: Aim</span>
+          <span class="ctrl-pill"><strong>Click / Space</strong>: Fire</span>
+          <span class="ctrl-pill"><strong>Q / E / Right-Click</strong>: Swap</span>
+          <span class="ctrl-pill"><strong>F</strong>: Eureka!</span>
+        </div>
+      </div>
+
       <!-- Main Menu Overlay (Ancient Sandstone Temple) -->
       <section id="startOverlay" class="overlay temple-menu visible">
         <div class="temple-bg" aria-hidden="true">
