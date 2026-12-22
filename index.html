@@ -46,20 +46,94 @@
     <main class="canvas-stage">
       <canvas id="gameCanvas"></canvas>
 
-      <!-- Start Overlay -->
-      <section id="startOverlay" class="overlay visible">
-        <div class="overlay-card">
-          <div class="emblem">◎</div>
-          <h1>GLYPH ARCHIMEDES</h1>
+      <!-- Main Menu Overlay (Ancient Sandstone Temple) -->
+      <section id="startOverlay" class="overlay temple-menu visible">
+        <div class="temple-bg" aria-hidden="true">
+          <div class="temple-sky"></div>
+          <div class="temple-sun"></div>
+          <div class="sunbeam beam-1"></div>
+          <div class="sunbeam beam-2"></div>
+          <div class="pillar pillar-left"></div>
+          <div class="pillar pillar-right"></div>
+          <div class="temple-floor"></div>
+          <div class="motes">
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <!-- Home Menu Card -->
+        <div id="menuHome" class="menu-card">
+          <div class="emblem-ring">
+            <span class="emblem">◎</span>
+          </div>
+          <p class="temple-kicker">SANCTUM OF GEOMETRY</p>
+          <h1 class="menu-title">GLYPH ARCHIMEDES</h1>
           <p class="subtitle">Defend the Golden Core along the Archimedean Spiral.</p>
+
+          <nav class="menu-buttons" aria-label="Main Menu">
+            <button id="playBtn" class="temple-btn primary" type="button">
+              <span class="btn-glyph">▶</span> PLAY
+            </button>
+            <button id="levelsBtn" class="temple-btn" type="button">
+              <span class="btn-glyph">⬡</span> LEVEL SELECTION
+            </button>
+            <button id="instructionsBtn" class="temple-btn" type="button">
+              <span class="btn-glyph">Δ</span> INSTRUCTIONS
+            </button>
+            <button id="exitBtn" class="temple-btn danger" type="button">
+              <span class="btn-glyph">✕</span> EXIT
+            </button>
+          </nav>
+        </div>
+
+        <!-- Instructions Panel -->
+        <div id="menuInstructions" class="menu-card hidden">
+          <h2>INSTRUCTIONS</h2>
+          <p class="subtitle">Master the astrolabe and shatter matching glyphs.</p>
           <ul class="controls-list">
             <li><strong>Aim:</strong> Move Mouse</li>
             <li><strong>Fire Glyph:</strong> Left Click or Space</li>
             <li><strong>Swap Glyph:</strong> Right Click, Q, or E</li>
-            <li><strong>Eureka! Ray:</strong> F (when meter is full)</li>
-            <li><strong>Pause:</strong> P or Esc</li>
+            <li><strong>Eureka! Solar Ray:</strong> F (when meter is full)</li>
+            <li><strong>Pause / Mute:</strong> P (or Esc) / M</li>
           </ul>
-          <button id="startBtn" class="primary-btn" type="button">BEGIN EXPERIMENT</button>
+          <button id="backFromInstructionsBtn" class="temple-btn" type="button">← BACK TO TEMPLE</button>
+        </div>
+
+        <!-- Level Selection Panel -->
+        <div id="menuLevels" class="menu-card hidden">
+          <h2>LEVEL SELECTION</h2>
+          <p class="subtitle">Choose your chamber of trial.</p>
+          <div class="level-grid">
+            <button class="level-card selected" data-wave="1" data-speed="1.0" type="button">
+              <strong>I. Courtyard</strong>
+              <span>Wave 1 • Calm</span>
+            </button>
+            <button class="level-card" data-wave="3" data-speed="1.15" type="button">
+              <strong>II. Sunlit Sanctum</strong>
+              <span>Wave 3 • Brisk</span>
+            </button>
+            <button class="level-card" data-wave="5" data-speed="1.3" type="button">
+              <strong>III. Archimedes' Vault</strong>
+              <span>Wave 5 • Intense</span>
+            </button>
+            <button class="level-card" data-wave="8" data-speed="1.5" type="button">
+              <strong>IV. Eternal Spiral</strong>
+              <span>Wave 8 • Master</span>
+            </button>
+          </div>
+          <div class="menu-row">
+            <button id="startLevelBtn" class="temple-btn primary" type="button">ENTER CHAMBER</button>
+            <button id="backFromLevelsBtn" class="temple-btn" type="button">← BACK</button>
+          </div>
+        </div>
+
+        <!-- Exit Panel -->
+        <div id="menuExit" class="menu-card hidden">
+          <h2>FAREWELL, SCHOLAR</h2>
+          <p class="subtitle">The sandstone gates close until your next experiment.</p>
+          <button id="returnToMenuBtn" class="temple-btn primary" type="button">RETURN TO TEMPLE</button>
         </div>
       </section>
 
@@ -68,7 +142,10 @@
         <div class="overlay-card">
           <h2>PAUSED</h2>
           <p class="subtitle">The astrolabe rests.</p>
-          <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+          <div class="menu-buttons">
+            <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+            <button id="pauseMenuBtn" class="temple-btn" type="button">MAIN MENU</button>
+          </div>
         </div>
       </section>
 
@@ -82,7 +159,10 @@
             <div><span>Wave Reached</span><strong id="finalWave">1</strong></div>
             <div><span>Best Score</span><strong id="bestScore">0</strong></div>
           </div>
-          <button id="restartBtn" class="primary-btn" type="button">TRY AGAIN</button>
+          <div class="menu-buttons">
+            <button id="restartBtn" class="primary-btn" type="button">TRY AGAIN</button>
+            <button id="gameOverMenuBtn" class="temple-btn" type="button">MAIN MENU</button>
+          </div>
         </div>
       </section>
     </main>

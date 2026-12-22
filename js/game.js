@@ -19,11 +19,28 @@
   const finalWaveEl = document.getElementById("finalWave");
   const bestScoreEl = document.getElementById("bestScore");
 
-  const startBtn = document.getElementById("startBtn");
+  const startBtn = document.getElementById("playBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const restartBtn = document.getElementById("restartBtn");
   const muteBtn = document.getElementById("muteBtn");
   const pauseBtn = document.getElementById("pauseBtn");
+
+  // Main Menu Sub-panels & Buttons
+  const menuHome = document.getElementById("menuHome");
+  const menuInstructions = document.getElementById("menuInstructions");
+  const menuLevels = document.getElementById("menuLevels");
+  const menuExit = document.getElementById("menuExit");
+
+  const levelsBtn = document.getElementById("levelsBtn");
+  const instructionsBtn = document.getElementById("instructionsBtn");
+  const exitBtn = document.getElementById("exitBtn");
+  const backFromInstructionsBtn = document.getElementById("backFromInstructionsBtn");
+  const backFromLevelsBtn = document.getElementById("backFromLevelsBtn");
+  const startLevelBtn = document.getElementById("startLevelBtn");
+  const returnToMenuBtn = document.getElementById("returnToMenuBtn");
+  const pauseMenuBtn = document.getElementById("pauseMenuBtn");
+  const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
+  const levelCards = document.querySelectorAll(".level-card");
 
   // Glyph definitions
   const GLYPHS = [
@@ -76,6 +93,8 @@
     score: 0,
     bestScore: Number(localStorage.getItem("glyph_archimedes_best") || 0),
     wave: 1,
+    startWave: 1,
+    speedMultiplier: 1.0,
     combo: 1,
     lives: 3,
     eureka: 0, // 0 to 100
@@ -113,7 +132,7 @@
 
   function resetGame() {
     state.score = 0;
-    state.wave = 1;
+    state.wave = state.startWave;
     state.combo = 1;
     state.lives = 3;
     state.eureka = 0;
@@ -121,9 +140,9 @@
     state.bolts = [];
     state.particles = [];
     state.spawnTimer = 0.4;
-    state.spawnInterval = 1.55;
+    state.spawnInterval = Math.max(0.55, 1.55 - state.wave * 0.09);
     state.waveProgress = 0;
-    state.waveTarget = 10;
+    state.waveTarget = 10 + state.wave * 3;
     state.shakeTime = 0;
     state.solarRayTime = 0;
     state.currentGlyph = randomGlyphIndex();
@@ -202,7 +221,7 @@
     const theta = Math.PI * 5.2; // Outer end of the spiral
     state.enemies.push({
       theta,
-      speed: 0.42 + state.wave * 0.045,
+      speed: (0.42 + state.wave * 0.045) * state.speedMultiplier,
       glyphIndex: randomGlyphIndex(),
       radius: 16,
       x: 0,
@@ -515,10 +534,41 @@
     }
   });
 
+  function showMenuPanel(panel) {
+    [menuHome, menuInstructions, menuLevels, menuExit].forEach((el) => {
+      el.classList.toggle("hidden", el !== panel);
+    });
+  }
+
+  function openMainMenu() {
+    setMode("start");
+    showMenuPanel(menuHome);
+  }
+
   startBtn.addEventListener("click", startGame);
+  startLevelBtn.addEventListener("click", startGame);
   resumeBtn.addEventListener("click", togglePause);
   restartBtn.addEventListener("click", startGame);
   pauseBtn.addEventListener("click", togglePause);
+  pauseMenuBtn.addEventListener("click", openMainMenu);
+  gameOverMenuBtn.addEventListener("click", openMainMenu);
+
+  levelsBtn.addEventListener("click", () => showMenuPanel(menuLevels));
+  instructionsBtn.addEventListener("click", () => showMenuPanel(menuInstructions));
+  exitBtn.addEventListener("click", () => showMenuPanel(menuExit));
+  backFromInstructionsBtn.addEventListener("click", () => showMenuPanel(menuHome));
+  backFromLevelsBtn.addEventListener("click", () => showMenuPanel(menuHome));
+  returnToMenuBtn.addEventListener("click", () => showMenuPanel(menuHome));
+
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      levelCards.forEach((c) => c.classList.remove("selected"));
+      card.classList.add("selected");
+      state.startWave = Number(card.dataset.wave || 1);
+      state.speedMultiplier = Number(card.dataset.speed || 1);
+    });
+  });
+
   muteBtn.addEventListener("click", () => {
     audio.muted = !audio.muted;
     muteBtn.textContent = audio.muted ? "🔇" : "🔊";
