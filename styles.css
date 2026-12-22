@@ -498,6 +498,16 @@ body {
   background: rgba(244, 197, 91, 0.16);
 }
 
+.level-card.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.level-card.completed strong::after {
+  content: " ✓";
+  color: var(--cyan);
+}
+
 .menu-row {
   display: grid;
   grid-template-columns: 1.4fr 1fr;

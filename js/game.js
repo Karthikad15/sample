@@ -86,9 +86,19 @@
     }
   };
 
+  // Saved 5-level progression
+  const LEVEL_WAVES = [1, 2, 5, 8, 10];
+  const savedProgress = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("glyph_archimedes_progress") || "{}");
+    } catch {
+      return {};
+    }
+  })();
+
   // Game State
   const state = {
-    mode: "start", // start | playing | paused | gameover
+    mode: "start", // start | playing | paused | levelcomplete | gameover
     width: 0,
     height: 0,
     cx: 0,
@@ -97,6 +107,8 @@
     aimAngle: 0,
     score: 0,
     bestScore: Number(localStorage.getItem("glyph_archimedes_best") || 0),
+    highestUnlocked: Number(savedProgress.highestUnlocked || 1),
+    completedLevels: Array.isArray(savedProgress.completedLevels) ? savedProgress.completedLevels : [],
     wave: 1,
     startWave: 1,
     speedMultiplier: 1.0,
@@ -404,8 +416,18 @@
     // Level 1, 2, 3, 4 & Final Level: water-pumping levels — fill the upper collection tank
     if (state.isTutorial || state.isLevel2 || state.isLevel3 || state.isLevel4 || state.isFinalLevel) {
       if (state.tankFill >= 0.9) {
+        const currentLvl = getCurrentLevelNumber();
+        markLevelCompleted(currentLvl);
         audio.tone(784, 0.22, "triangle", 0.09);
-        setMode("levelcomplete");
+        if (currentLvl < 5) {
+          // Automatically move to the next level
+          const nextWave = LEVEL_WAVES[currentLvl];
+          state.startWave = nextWave;
+          state.speedMultiplier = 1 + currentLvl * 0.12;
+          startGame();
+        } else {
+          setMode("levelcomplete");
+        }
       }
       return;
     }
@@ -967,10 +989,48 @@
     }
   });
 
+  function getCurrentLevelNumber() {
+    if (state.isTutorial) return 1;
+    if (state.isLevel2) return 2;
+    if (state.isLevel3) return 3;
+    if (state.isLevel4) return 4;
+    if (state.isFinalLevel) return 5;
+    return 1;
+  }
+
+  function markLevelCompleted(lvl) {
+    if (!state.completedLevels.includes(lvl)) {
+      state.completedLevels.push(lvl);
+    }
+    if (lvl < 5 && state.highestUnlocked < lvl + 1) {
+      state.highestUnlocked = lvl + 1;
+    }
+    localStorage.setItem(
+      "glyph_archimedes_progress",
+      JSON.stringify({
+        highestUnlocked: state.highestUnlocked,
+        completedLevels: state.completedLevels
+      })
+    );
+    refreshLevelCards();
+  }
+
+  function refreshLevelCards() {
+    levelCards.forEach((card, idx) => {
+      const lvl = idx + 1;
+      const unlocked = lvl <= state.highestUnlocked;
+      const completed = state.completedLevels.includes(lvl);
+      card.classList.toggle("locked", !unlocked);
+      card.classList.toggle("completed", completed);
+      card.disabled = !unlocked;
+    });
+  }
+
   function showMenuPanel(panel) {
     [menuHome, menuInstructions, menuLevels, menuExit].forEach((el) => {
       el.classList.toggle("hidden", el !== panel);
     });
+    if (panel === menuLevels) refreshLevelCards();
   }
 
   function openMainMenu() {
@@ -1045,14 +1105,18 @@
   backFromLevelsBtn.addEventListener("click", () => showMenuPanel(menuHome));
   returnToMenuBtn.addEventListener("click", () => showMenuPanel(menuHome));
 
-  levelCards.forEach((card) => {
+  levelCards.forEach((card, idx) => {
     card.addEventListener("click", () => {
+      const lvl = idx + 1;
+      if (lvl > state.highestUnlocked) return;
       levelCards.forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
       state.startWave = Number(card.dataset.wave || 1);
       state.speedMultiplier = Number(card.dataset.speed || 1);
     });
   });
+
+  refreshLevelCards();
 
   muteBtn.addEventListener("click", () => {
     audio.muted = !audio.muted;
