@@ -118,6 +118,8 @@
     screwSpeed: 0,
     screw2Angle: 0,
     screw2Speed: 0,
+    leftFlow: 0,
+    rightFlow: 0,
     tankFill: 0.2, // 0.15 to 0.95
     isTutorial: true,
     isLevel2: false,
@@ -328,6 +330,10 @@
     }
     state.screwAngle += state.screwSpeed * dt;
 
+    // Smooth, beginner-friendly water flow inertia for Left Pipe
+    const targetLeftFlow = state.screwSpeed * 12;
+    state.leftFlow += (targetLeftFlow - state.leftFlow) * Math.min(1, dt * 6);
+
     // Archimedes Screw 2 rotation in Level 3, 4 & Final Level (ArrowRight / ArrowUp / L)
     if (state.isLevel3 || state.isLevel4 || state.isFinalLevel) {
       let inputSpin2 = 0;
@@ -341,6 +347,10 @@
       }
       state.screw2Angle += state.screw2Speed * dt;
     }
+
+    // Smooth water flow inertia for Right Pipe (mirrors Left Pipe in Level 2)
+    const targetRightFlow = (state.isLevel3 || state.isLevel4 || state.isFinalLevel ? state.screw2Speed : state.screwSpeed) * 12;
+    state.rightFlow += (targetRightFlow - state.rightFlow) * Math.min(1, dt * 6);
 
     if (state.isLevel4 || state.isFinalLevel) {
       state.windTimer -= dt;
@@ -615,7 +625,7 @@
     const pipeTopY = tankY + tankH / 2;
     const pipeBottomY = canalTop + 6;
 
-    const drawWaterPipe = (px, targetX) => {
+    const drawWaterPipe = (px, targetX, flowVal = state.leftFlow) => {
       // Stone pipe casing
       ctx.strokeStyle = "rgba(74, 43, 24, 0.9)";
       ctx.lineWidth = 12;
@@ -636,12 +646,12 @@
       ctx.lineTo(targetX, pipeTopY);
       ctx.stroke();
 
-      // Smooth flowing water highlights moving upward & into the tank
+      // Smooth flowing water highlights responding directly to pump rotation
       ctx.save();
-      ctx.strokeStyle = "rgba(180, 250, 246, 0.9)";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = flowVal > 2 ? "rgba(180, 250, 246, 0.95)" : "rgba(140, 225, 225, 0.45)";
+      ctx.lineWidth = flowVal > 2 ? 3.5 : 2.2;
       ctx.setLineDash([14, 22]);
-      ctx.lineDashOffset = timeSec * 35 + state.screwAngle * 18;
+      ctx.lineDashOffset = timeSec * 14 + flowVal * 1.6;
       ctx.beginPath();
       ctx.moveTo(px, pipeBottomY);
       ctx.lineTo(px, pipeTopY);
@@ -650,11 +660,11 @@
       ctx.restore();
     };
 
-    drawWaterPipe(pipeLeftX, tankX);
-    drawWaterPipe(pipeRightX, tankX + tankW);
+    drawWaterPipe(pipeLeftX, tankX, state.leftFlow);
+    drawWaterPipe(pipeRightX, tankX + tankW, state.rightFlow);
     if (state.isLevel4 || state.isFinalLevel) {
       // Third central water channel connecting bottom source to top collection tank
-      drawWaterPipe(state.cx, state.cx);
+      drawWaterPipe(state.cx, state.cx, (state.leftFlow + state.rightFlow) * 0.5);
     }
 
     // 4b. Rotating Archimedes Screw Pump(s)
