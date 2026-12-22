@@ -116,9 +116,12 @@
     solarRayTime: 0,
     screwAngle: 0,
     screwSpeed: 0,
+    screw2Angle: 0,
+    screw2Speed: 0,
     tankFill: 0.2, // 0.15 to 0.95
     isTutorial: true,
     isLevel2: false,
+    isLevel3: false,
     keys: {},
     lastTime: 0
   };
@@ -146,7 +149,8 @@
     state.wave = state.startWave;
     state.isTutorial = state.startWave === 1;
     state.isLevel2 = state.startWave === 2;
-    state.tankFill = state.isTutorial || state.isLevel2 ? 0.2 : 0.35;
+    state.isLevel3 = state.startWave === 5;
+    state.tankFill = state.isTutorial || state.isLevel2 || state.isLevel3 ? 0.2 : 0.35;
     state.combo = 1;
     state.lives = 3;
     state.eureka = 0;
@@ -300,31 +304,51 @@
     if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
     if (state.solarRayTime > 0) state.solarRayTime = Math.max(0, state.solarRayTime - dt);
 
-    // Archimedes Screw rotation via keyboard (A/D or Left/Right)
-    let inputSpin = 0;
-    if (state.keys["KeyD"] || state.keys["ArrowRight"] || state.keys["KeyW"] || state.keys["ArrowUp"]) {
-      inputSpin += 1;
+    // Archimedes Screw 1 rotation (A/D, or ArrowLeft/ArrowRight when not in Level 3)
+    let inputSpin1 = 0;
+    if (state.keys["KeyD"] || state.keys["KeyW"] || (!state.isLevel3 && (state.keys["ArrowRight"] || state.keys["ArrowUp"]))) {
+      inputSpin1 += 1;
     }
-    if (state.keys["KeyA"] || state.keys["ArrowLeft"] || state.keys["KeyS"] || state.keys["ArrowDown"]) {
-      inputSpin -= 1;
+    if (state.keys["KeyA"] || state.keys["KeyS"] || (!state.isLevel3 && (state.keys["ArrowLeft"] || state.keys["ArrowDown"]))) {
+      inputSpin1 -= 1;
     }
-    if (inputSpin !== 0) {
-      state.screwSpeed = inputSpin * 4.5;
+    if (inputSpin1 !== 0) {
+      state.screwSpeed = inputSpin1 * 4.5;
     } else {
-      state.screwSpeed *= Math.pow(0.08, dt); // smooth damping
+      state.screwSpeed *= Math.pow(0.08, dt);
       if (Math.abs(state.screwSpeed) < 0.02) state.screwSpeed = 0;
     }
-
     state.screwAngle += state.screwSpeed * dt;
-    if (state.screwSpeed > 0.1) {
+
+    // Archimedes Screw 2 rotation in Level 3 (ArrowRight / ArrowUp)
+    if (state.isLevel3) {
+      let inputSpin2 = 0;
+      if (state.keys["ArrowRight"] || state.keys["ArrowUp"] || state.keys["KeyL"]) inputSpin2 += 1;
+      if (state.keys["ArrowLeft"] || state.keys["ArrowDown"] || state.keys["KeyJ"]) inputSpin2 -= 1;
+      if (inputSpin2 !== 0) {
+        state.screw2Speed = inputSpin2 * 4.5;
+      } else {
+        state.screw2Speed *= Math.pow(0.08, dt);
+        if (Math.abs(state.screw2Speed) < 0.02) state.screw2Speed = 0;
+      }
+      state.screw2Angle += state.screw2Speed * dt;
+    }
+
+    if (state.isLevel3) {
+      // Both pumps contribute to filling the final collection tank
+      const combined = Math.max(0, state.screwSpeed) + Math.max(0, state.screw2Speed);
+      if (combined > 0.1) {
+        state.tankFill = Math.min(0.95, state.tankFill + combined * 0.025 * dt);
+      }
+    } else if (state.screwSpeed > 0.1) {
       const fillRate = state.isTutorial || state.isLevel2 ? 0.04 : 0.015;
       state.tankFill = Math.min(0.95, state.tankFill + state.screwSpeed * fillRate * dt);
     } else if (state.screwSpeed < -0.1) {
       state.tankFill = Math.max(0.15, state.tankFill + state.screwSpeed * 0.01 * dt);
     }
 
-    // Level 1 & Level 2: peaceful water-pumping puzzles — fill the upper tank
-    if (state.isTutorial || state.isLevel2) {
+    // Level 1, 2 & 3: water-pumping levels — fill the upper collection tank
+    if (state.isTutorial || state.isLevel2 || state.isLevel3) {
       if (state.tankFill >= 0.9) {
         audio.tone(784, 0.22, "triangle", 0.09);
         setMode("levelcomplete");
@@ -607,8 +631,11 @@
     drawWaterPipe(pipeLeftX, tankX);
     drawWaterPipe(pipeRightX, tankX + tankW);
 
-    // 4b. Rotating Archimedes Screw Pump (mounted on the left water channel)
-    drawArchimedesScrew(pipeLeftX, pipeBottomY - 14, pipeLeftX, pipeTopY + 28);
+    // 4b. Rotating Archimedes Screw Pump(s)
+    drawArchimedesScrew(pipeLeftX, pipeBottomY - 14, pipeLeftX, pipeTopY + 28, state.screwAngle, state.isLevel3 ? "Hold D (▲)" : "A/D or Scroll: Rotate Screw");
+    if (state.isLevel3) {
+      drawArchimedesScrew(pipeRightX, pipeBottomY - 14, pipeRightX, pipeTopY + 28, state.screw2Angle, "Hold → / L (▲)");
+    }
 
     // 5. Clear sandstone platforms framing the playable arena
     const platforms = [
@@ -627,7 +654,7 @@
     }
   }
 
-  function drawArchimedesScrew(x1, y1, x2, y2) {
+  function drawArchimedesScrew(x1, y1, x2, y2, screwAngle = state.screwAngle, hintText = "A/D or Scroll: Rotate Screw") {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
@@ -665,7 +692,7 @@
     ctx.lineWidth = 3;
     ctx.beginPath();
     for (let x = 0; x <= len; x += step) {
-      const phase = (x / len) * Math.PI * 2 * turns - state.screwAngle;
+      const phase = (x / len) * Math.PI * 2 * turns - screwAngle;
       const y = Math.sin(phase) * (radius - 4);
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
@@ -674,7 +701,7 @@
 
     // Water pockets trapped between screw coils
     for (let i = 0; i < turns; i++) {
-      const norm = ((i / turns) + (state.screwAngle / (Math.PI * 2 * turns))) % 1;
+      const norm = ((i / turns) + (screwAngle / (Math.PI * 2 * turns))) % 1;
       const wx = (norm < 0 ? norm + 1 : norm) * len;
       ctx.fillStyle = "rgba(77, 226, 216, 0.85)";
       ctx.beginPath();
@@ -688,7 +715,8 @@
     ctx.save();
     ctx.fillStyle = "rgba(244, 197, 91, 0.85)";
     ctx.font = "600 11px Segoe UI, sans-serif";
-    ctx.fillText("A/D or Scroll: Rotate Screw", x1 + 24, (y1 + y2) / 2);
+    const textX = x1 < state.cx ? x1 + 24 : x1 - 110;
+    ctx.fillText(hintText, textX, (y1 + y2) / 2);
     ctx.restore();
   }
 
@@ -775,8 +803,8 @@
     // Next glyph preview badge
     drawPolygon(state.cx + 38, state.cy + 34, 8, nxt.sides, 0, nxt.color, 0.3);
 
-    // Level 1 & Level 2 guidance
-    if ((state.isTutorial || state.isLevel2) && state.mode === "playing") {
+    // Level 1, 2 & 3 guidance
+    if ((state.isTutorial || state.isLevel2 || state.isLevel3) && state.mode === "playing") {
       const pct = Math.round(((state.tankFill - 0.2) / 0.7) * 100);
       ctx.save();
       ctx.textAlign = "center";
@@ -784,11 +812,16 @@
       ctx.font = "700 15px Segoe UI, sans-serif";
       const title = state.isTutorial
         ? "LEVEL 1: ROTATE THE ARCHIMEDES SCREW TO FILL THE UPPER TANK"
-        : "LEVEL 2: PUMP WATER THROUGH BOTH CONNECTED PIPES INTO THE TANK";
+        : state.isLevel2
+          ? "LEVEL 2: PUMP WATER THROUGH BOTH CONNECTED PIPES INTO THE TANK"
+          : "LEVEL 3: ROTATE BOTH SCREW PUMPS TO FILL THE FINAL TANK";
       ctx.fillText(title, state.cx, 74);
       ctx.fillStyle = "#4de2d8";
       ctx.font = "600 13px Segoe UI, sans-serif";
-      ctx.fillText(`Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`, state.cx, 96);
+      const hint = state.isLevel3
+        ? `Left Pump: D  •  Right Pump: → or L  •  Tank: ${Math.max(0, Math.min(100, pct))}%`
+        : `Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`;
+      ctx.fillText(hint, state.cx, 96);
       ctx.restore();
     }
 
