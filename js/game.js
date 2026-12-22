@@ -411,8 +411,97 @@
     ctx.restore();
   }
 
+  function drawEgyptianEnvironment(timeSec) {
+    const w = state.width;
+    const h = state.height;
+
+    // 1. Warm desert sunset sky
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#1c1829");
+    sky.addColorStop(0.45, "#4b2c25");
+    sky.addColorStop(0.82, "#8f5432");
+    sky.addColorStop(1, "#2a1911");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Distant temple & pyramid silhouettes
+    ctx.fillStyle = "rgba(42, 23, 16, 0.55)";
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08, h * 0.78);
+    ctx.lineTo(w * 0.2, h * 0.48);
+    ctx.lineTo(w * 0.32, h * 0.78);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(w * 0.68, h * 0.78);
+    ctx.lineTo(w * 0.81, h * 0.44);
+    ctx.lineTo(w * 0.94, h * 0.78);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Flanking sandstone temple pillars
+    const pillarW = Math.max(36, Math.min(64, w * 0.055));
+    const pillarPositions = [w * 0.04, w - w * 0.04 - pillarW];
+    for (const px of pillarPositions) {
+      const pGrad = ctx.createLinearGradient(px, 0, px + pillarW, 0);
+      pGrad.addColorStop(0, "#3b2214");
+      pGrad.addColorStop(0.45, "#b78149");
+      pGrad.addColorStop(0.75, "#d8a567");
+      pGrad.addColorStop(1, "#4a2b18");
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(px, 0, pillarW, h * 0.86);
+
+      // Pillar capital & base
+      ctx.fillStyle = "#c99252";
+      ctx.fillRect(px - 6, h * 0.06, pillarW + 12, 16);
+      ctx.fillRect(px - 6, h * 0.82, pillarW + 12, 18);
+    }
+
+    // 4. Visible water channels (bottom oasis canal & side aqueducts)
+    const canalTop = h * 0.86;
+    const waterGrad = ctx.createLinearGradient(0, canalTop, 0, h);
+    waterGrad.addColorStop(0, "#1d7a85");
+    waterGrad.addColorStop(0.5, "#155c69");
+    waterGrad.addColorStop(1, "#0d3944");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, canalTop, w, h - canalTop);
+
+    // Animated water ripples
+    ctx.strokeStyle = "rgba(130, 238, 232, 0.28)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const y = canalTop + 12 + i * 14;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 32) {
+        const waveY = y + Math.sin(x * 0.03 + timeSec * 2 + i) * 2.2;
+        if (x === 0) ctx.moveTo(x, waveY);
+        else ctx.lineTo(x, waveY);
+      }
+      ctx.stroke();
+    }
+
+    // 5. Clear sandstone platforms framing the playable arena
+    const platforms = [
+      { x: w * 0.11, y: h * 0.78, pw: w * 0.22, ph: 18 },
+      { x: w * 0.67, y: h * 0.78, pw: w * 0.22, ph: 18 },
+      { x: w * 0.36, y: h * 0.84, pw: w * 0.28, ph: 16 }
+    ];
+    for (const plat of platforms) {
+      ctx.fillStyle = "#8a5832";
+      ctx.fillRect(plat.x, plat.y, plat.pw, plat.ph);
+      ctx.fillStyle = "#e3b372";
+      ctx.fillRect(plat.x, plat.y, plat.pw, 4);
+      ctx.strokeStyle = "rgba(33, 19, 11, 0.6)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(plat.x, plat.y, plat.pw, plat.ph);
+    }
+  }
+
   function draw() {
     ctx.clearRect(0, 0, state.width, state.height);
+
+    drawEgyptianEnvironment(state.lastTime * 0.001);
 
     ctx.save();
     if (state.shakeTime > 0) {
