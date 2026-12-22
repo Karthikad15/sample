@@ -56,10 +56,12 @@
     { id: "hexagon", sides: 6, color: "#9b8cff", label: "⬡" }
   ];
 
-  // Lightweight Web Audio synthesizer
+  // Lightweight Web Audio synthesizer (ambient music, water flow & pump effects)
   const audio = {
     ctx: null,
     muted: false,
+    musicTimer: null,
+    pumpTick: 0,
     ensure() {
       if (!this.ctx && !this.muted) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -67,6 +69,24 @@
       }
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
+      }
+    },
+    startMusic() {
+      if (this.musicTimer || this.muted) return;
+      this.ensure();
+      const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
+      let step = 0;
+      this.musicTimer = setInterval(() => {
+        if (this.muted || state.mode !== "playing") return;
+        this.tone(notes[step % notes.length], 0.9, "sine", 0.025);
+        step += 1;
+      }, 950);
+    },
+    setMuted(muted) {
+      this.muted = muted;
+      if (this.ctx) {
+        if (muted) this.ctx.suspend().catch(() => {});
+        else this.ctx.resume().catch(() => {});
       }
     },
     tone(freq, duration = 0.09, type = "sine", gainVal = 0.08) {
@@ -84,6 +104,13 @@
       gain.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + duration);
+    },
+    pumpEffect(speed) {
+      if (this.muted || Math.abs(speed) < 0.2) return;
+      this.pumpTick += 1;
+      if (this.pumpTick % 10 === 0) {
+        this.tone(190 + Math.abs(speed) * 18, 0.045, "triangle", 0.03);
+      }
     }
   };
 
@@ -214,6 +241,7 @@
 
   function startGame() {
     audio.ensure();
+    audio.startMusic();
     resetGame();
     setMode("playing");
   }
@@ -347,6 +375,7 @@
       if (Math.abs(state.screwSpeed) < 0.02) state.screwSpeed = 0;
     }
     state.screwAngle += state.screwSpeed * dt;
+    audio.pumpEffect(state.screwSpeed + state.screw2Speed);
 
     // Collision detection: check if moving sandstone gates block left/right pipes in Final Level
     state.leftBlocked = false;
@@ -991,7 +1020,7 @@
     } else if (e.code === "KeyP" || e.code === "Escape") {
       togglePause();
     } else if (e.code === "KeyM") {
-      audio.muted = !audio.muted;
+      audio.setMuted(!audio.muted);
       muteBtn.textContent = audio.muted ? "🔇" : "🔊";
     }
   });
@@ -1126,7 +1155,7 @@
   refreshLevelCards();
 
   muteBtn.addEventListener("click", () => {
-    audio.muted = !audio.muted;
+    audio.setMuted(!audio.muted);
     muteBtn.textContent = audio.muted ? "🔇" : "🔊";
   });
 
