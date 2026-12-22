@@ -1,0 +1,532 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // HUD & Overlay Elements
+  const scoreEl = document.getElementById("scoreValue");
+  const waveEl = document.getElementById("waveValue");
+  const comboEl = document.getElementById("comboValue");
+  const livesEl = document.getElementById("livesValue");
+  const eurekaFillEl = document.getElementById("eurekaFill");
+
+  const startOverlay = document.getElementById("startOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+
+  const finalScoreEl = document.getElementById("finalScore");
+  const finalWaveEl = document.getElementById("finalWave");
+  const bestScoreEl = document.getElementById("bestScore");
+
+  const startBtn = document.getElementById("startBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const muteBtn = document.getElementById("muteBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+
+  // Glyph definitions
+  const GLYPHS = [
+    { id: "triangle", sides: 3, color: "#4de2d8", label: "Δ" },
+    { id: "square", sides: 4, color: "#f4c55b", label: "□" },
+    { id: "pentagon", sides: 5, color: "#ff7eb6", label: "⬠" },
+    { id: "hexagon", sides: 6, color: "#9b8cff", label: "⬡" }
+  ];
+
+  // Lightweight Web Audio synthesizer
+  const audio = {
+    ctx: null,
+    muted: false,
+    ensure() {
+      if (!this.ctx && !this.muted) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    tone(freq, duration = 0.09, type = "sine", gainVal = 0.08) {
+      if (this.muted) return;
+      this.ensure();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+  };
+
+  // Game State
+  const state = {
+    mode: "start", // start | playing | paused | gameover
+    width: 0,
+    height: 0,
+    cx: 0,
+    cy: 0,
+    maxRadius: 300,
+    aimAngle: 0,
+    score: 0,
+    bestScore: Number(localStorage.getItem("glyph_archimedes_best") || 0),
+    wave: 1,
+    combo: 1,
+    lives: 3,
+    eureka: 0, // 0 to 100
+    currentGlyph: 0,
+    nextGlyph: 1,
+    enemies: [],
+    bolts: [],
+    particles: [],
+    spawnTimer: 0,
+    spawnInterval: 1.5,
+    waveProgress: 0,
+    waveTarget: 10,
+    shakeTime: 0,
+    solarRayTime: 0,
+    lastTime: 0
+  };
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.width = rect.width;
+    state.height = rect.height;
+    state.cx = rect.width / 2;
+    state.cy = rect.height / 2;
+    state.maxRadius = Math.min(rect.width, rect.height) * 0.44;
+  }
+
+  function randomGlyphIndex() {
+    const unlocked = Math.min(GLYPHS.length, 2 + Math.floor((state.wave + 1) / 2));
+    return Math.floor(Math.random() * unlocked);
+  }
+
+  function resetGame() {
+    state.score = 0;
+    state.wave = 1;
+    state.combo = 1;
+    state.lives = 3;
+    state.eureka = 0;
+    state.enemies = [];
+    state.bolts = [];
+    state.particles = [];
+    state.spawnTimer = 0.4;
+    state.spawnInterval = 1.55;
+    state.waveProgress = 0;
+    state.waveTarget = 10;
+    state.shakeTime = 0;
+    state.solarRayTime = 0;
+    state.currentGlyph = randomGlyphIndex();
+    state.nextGlyph = randomGlyphIndex();
+    updateHUD();
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = state.score;
+    waveEl.textContent = state.wave;
+    comboEl.textContent = `x${state.combo}`;
+    livesEl.textContent = "♥".repeat(Math.max(0, state.lives)) || "—";
+    eurekaFillEl.style.width = `${Math.min(100, state.eureka)}%`;
+  }
+
+  function setMode(newMode) {
+    state.mode = newMode;
+    startOverlay.classList.toggle("visible", newMode === "start");
+    pauseOverlay.classList.toggle("visible", newMode === "paused");
+    gameOverOverlay.classList.toggle("visible", newMode === "gameover");
+  }
+
+  function startGame() {
+    audio.ensure();
+    resetGame();
+    setMode("playing");
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") setMode("paused");
+    else if (state.mode === "paused") setMode("playing");
+  }
+
+  function swapGlyph() {
+    if (state.mode !== "playing") return;
+    const temp = state.currentGlyph;
+    state.currentGlyph = state.nextGlyph;
+    state.nextGlyph = temp;
+    audio.tone(520, 0.05, "triangle", 0.05);
+  }
+
+  function fireBolt() {
+    if (state.mode !== "playing") return;
+    const speed = 560;
+    state.bolts.push({
+      x: state.cx + Math.cos(state.aimAngle) * 28,
+      y: state.cy + Math.sin(state.aimAngle) * 28,
+      vx: Math.cos(state.aimAngle) * speed,
+      vy: Math.sin(state.aimAngle) * speed,
+      glyphIndex: state.currentGlyph,
+      radius: 11
+    });
+    state.currentGlyph = state.nextGlyph;
+    state.nextGlyph = randomGlyphIndex();
+    audio.tone(660, 0.07, "sine", 0.06);
+  }
+
+  function triggerEureka() {
+    if (state.mode !== "playing" || state.eureka < 100) return;
+    state.eureka = 0;
+    state.solarRayTime = 0.45;
+    state.shakeTime = 0.3;
+    audio.tone(880, 0.25, "sawtooth", 0.09);
+
+    for (const enemy of state.enemies) {
+      spawnBurst(enemy.x, enemy.y, GLYPHS[enemy.glyphIndex].color, 14);
+      state.score += 25 * state.combo;
+      state.waveProgress += 1;
+    }
+    state.enemies = [];
+    checkWaveAdvance();
+    updateHUD();
+  }
+
+  function spawnEnemy() {
+    const theta = Math.PI * 5.2; // Outer end of the spiral
+    state.enemies.push({
+      theta,
+      speed: 0.42 + state.wave * 0.045,
+      glyphIndex: randomGlyphIndex(),
+      radius: 16,
+      x: 0,
+      y: 0,
+      rot: 0
+    });
+  }
+
+  function spiralPosition(theta) {
+    const maxTheta = Math.PI * 5.2;
+    const t = Math.max(0, theta) / maxTheta;
+    const r = 36 + t * (state.maxRadius - 36);
+    return {
+      x: state.cx + Math.cos(theta) * r,
+      y: state.cy + Math.sin(theta) * r
+    };
+  }
+
+  function spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 70 + Math.random() * 170;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        color,
+        size: 2.5 + Math.random() * 3
+      });
+    }
+  }
+
+  function checkWaveAdvance() {
+    if (state.waveProgress >= state.waveTarget) {
+      state.wave += 1;
+      state.waveProgress = 0;
+      state.waveTarget = 10 + state.wave * 3;
+      state.spawnInterval = Math.max(0.55, 1.55 - state.wave * 0.09);
+      audio.tone(740, 0.18, "triangle", 0.09);
+    }
+  }
+
+  function endGame() {
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      localStorage.setItem("glyph_archimedes_best", String(state.bestScore));
+    }
+    finalScoreEl.textContent = state.score;
+    finalWaveEl.textContent = state.wave;
+    bestScoreEl.textContent = state.bestScore;
+    setMode("gameover");
+    audio.tone(180, 0.35, "sawtooth", 0.1);
+  }
+
+  function update(dt) {
+    if (state.mode !== "playing") return;
+
+    if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+    if (state.solarRayTime > 0) state.solarRayTime = Math.max(0, state.solarRayTime - dt);
+
+    // Spawn enemies
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnEnemy();
+      state.spawnTimer = state.spawnInterval;
+    }
+
+    // Update enemies along Archimedean spiral
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.theta -= e.speed * dt;
+      e.rot += dt * 1.4;
+      const pos = spiralPosition(e.theta);
+      e.x = pos.x;
+      e.y = pos.y;
+
+      if (e.theta <= 0.15) {
+        state.enemies.splice(i, 1);
+        state.lives -= 1;
+        state.combo = 1;
+        state.shakeTime = 0.25;
+        spawnBurst(state.cx, state.cy, "#ff5e78", 18);
+        audio.tone(150, 0.2, "square", 0.09);
+        updateHUD();
+        if (state.lives <= 0) {
+          endGame();
+          return;
+        }
+      }
+    }
+
+    // Update bolts & check collisions
+    for (let i = state.bolts.length - 1; i >= 0; i--) {
+      const b = state.bolts[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      if (b.x < -40 || b.x > state.width + 40 || b.y < -40 || b.y > state.height + 40) {
+        state.bolts.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= b.radius + e.radius) {
+          hit = true;
+          if (b.glyphIndex === e.glyphIndex) {
+            // Match!
+            spawnBurst(e.x, e.y, GLYPHS[e.glyphIndex].color, 14);
+            state.enemies.splice(j, 1);
+            state.score += 20 * state.combo;
+            state.combo = Math.min(12, state.combo + 1);
+            state.eureka = Math.min(100, state.eureka + 12);
+            state.waveProgress += 1;
+            audio.tone(440 + state.combo * 45, 0.09, "sine", 0.08);
+            checkWaveAdvance();
+          } else {
+            // Mismatch: push back slightly & reset combo
+            e.theta += 0.35;
+            state.combo = 1;
+            spawnBurst(b.x, b.y, "#ffffff", 6);
+            audio.tone(220, 0.08, "triangle", 0.06);
+          }
+          updateHUD();
+          break;
+        }
+      }
+      if (hit) state.bolts.splice(i, 1);
+    }
+
+    // Update particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+  }
+
+  function drawPolygon(x, y, radius, sides, rotation, color, fillAlpha = 0.18) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const a = (Math.PI * 2 * i) / sides - Math.PI / 2;
+      const px = Math.cos(a) * radius;
+      const py = Math.sin(a) * radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = fillAlpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSpiral() {
+    ctx.save();
+    ctx.beginPath();
+    const steps = 160;
+    const maxTheta = Math.PI * 5.2;
+    for (let i = 0; i <= steps; i++) {
+      const theta = (maxTheta * i) / steps;
+      const pos = spiralPosition(theta);
+      if (i === 0) ctx.moveTo(pos.x, pos.y);
+      else ctx.lineTo(pos.x, pos.y);
+    }
+    ctx.strokeStyle = "rgba(244, 197, 91, 0.18)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, state.width, state.height);
+
+    ctx.save();
+    if (state.shakeTime > 0) {
+      const mag = 6 * (state.shakeTime / 0.3);
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // Subtle astrolabe rings
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.lineWidth = 1;
+    for (let r = 80; r <= state.maxRadius; r += 80) {
+      ctx.beginPath();
+      ctx.arc(state.cx, state.cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    drawSpiral();
+
+    // Solar Ray flash
+    if (state.solarRayTime > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(244, 197, 91, ${state.solarRayTime * 0.45})`;
+      ctx.fillRect(0, 0, state.width, state.height);
+      ctx.restore();
+    }
+
+    // Enemies
+    for (const e of state.enemies) {
+      const g = GLYPHS[e.glyphIndex];
+      drawPolygon(e.x, e.y, e.radius, g.sides, e.rot, g.color, 0.22);
+    }
+
+    // Bolts
+    for (const b of state.bolts) {
+      const g = GLYPHS[b.glyphIndex];
+      drawPolygon(b.x, b.y, b.radius, g.sides, 0, g.color, 0.45);
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Central Astrolabe Core & Aiming Barrel
+    const cur = GLYPHS[state.currentGlyph];
+    const nxt = GLYPHS[state.nextGlyph];
+
+    ctx.save();
+    ctx.translate(state.cx, state.cy);
+    ctx.rotate(state.aimAngle);
+    ctx.strokeStyle = "rgba(244, 197, 91, 0.65)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(34, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Core ring
+    ctx.beginPath();
+    ctx.arc(state.cx, state.cy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(16, 23, 36, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#f4c55b";
+    ctx.stroke();
+
+    // Loaded glyph inside core
+    drawPolygon(state.cx, state.cy, 12, cur.sides, 0, cur.color, 0.4);
+
+    // Next glyph preview badge
+    drawPolygon(state.cx + 38, state.cy + 34, 8, nxt.sides, 0, nxt.color, 0.3);
+
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - (state.lastTime || timestamp)) / 1000);
+    state.lastTime = timestamp;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Input Listeners
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    state.aimAngle = Math.atan2(my - state.cy, mx - state.cx);
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button === 0) fireBolt();
+    else if (e.button === 2) swapGlyph();
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (state.mode === "playing") fireBolt();
+    } else if (e.code === "KeyQ" || e.code === "KeyE") {
+      swapGlyph();
+    } else if (e.code === "KeyF") {
+      triggerEureka();
+    } else if (e.code === "KeyP" || e.code === "Escape") {
+      togglePause();
+    } else if (e.code === "KeyM") {
+      audio.muted = !audio.muted;
+      muteBtn.textContent = audio.muted ? "🔇" : "🔊";
+    }
+  });
+
+  startBtn.addEventListener("click", startGame);
+  resumeBtn.addEventListener("click", togglePause);
+  restartBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", togglePause);
+  muteBtn.addEventListener("click", () => {
+    audio.muted = !audio.muted;
+    muteBtn.textContent = audio.muted ? "🔇" : "🔊";
+  });
+
+  window.addEventListener("resize", resize);
+
+  resize();
+  resetGame();
+  requestAnimationFrame(loop);
+})();

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glyph Archimedes</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="label">SCORE</span>
+          <span id="scoreValue" class="value">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">WAVE</span>
+          <span id="waveValue" class="value">1</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">COMBO</span>
+          <span id="comboValue" class="value">x1</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="eureka-wrap" title="Press F when full to unleash Solar Ray">
+          <span class="label">EUREKA!</span>
+          <div class="eureka-bar">
+            <div id="eurekaFill" class="eureka-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="hud-stat">
+          <span class="label">CORE</span>
+          <span id="livesValue" class="value hearts">♥♥♥</span>
+        </div>
+        <button id="muteBtn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">🔊</button>
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P)">⏸</button>
+      </div>
+    </header>
+
+    <main class="canvas-stage">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Start Overlay -->
+      <section id="startOverlay" class="overlay visible">
+        <div class="overlay-card">
+          <div class="emblem">◎</div>
+          <h1>GLYPH ARCHIMEDES</h1>
+          <p class="subtitle">Defend the Golden Core along the Archimedean Spiral.</p>
+          <ul class="controls-list">
+            <li><strong>Aim:</strong> Move Mouse</li>
+            <li><strong>Fire Glyph:</strong> Left Click or Space</li>
+            <li><strong>Swap Glyph:</strong> Right Click, Q, or E</li>
+            <li><strong>Eureka! Ray:</strong> F (when meter is full)</li>
+            <li><strong>Pause:</strong> P or Esc</li>
+          </ul>
+          <button id="startBtn" class="primary-btn" type="button">BEGIN EXPERIMENT</button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pauseOverlay" class="overlay">
+        <div class="overlay-card">
+          <h2>PAUSED</h2>
+          <p class="subtitle">The astrolabe rests.</p>
+          <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="gameOverOverlay" class="overlay">
+        <div class="overlay-card">
+          <h2>CORE SHATTERED</h2>
+          <p class="subtitle">Your geometric defense has fallen.</p>
+          <div class="final-stats">
+            <div><span>Final Score</span><strong id="finalScore">0</strong></div>
+            <div><span>Wave Reached</span><strong id="finalWave">1</strong></div>
+            <div><span>Best Score</span><strong id="bestScore">0</strong></div>
+          </div>
+          <button id="restartBtn" class="primary-btn" type="button">TRY AGAIN</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
