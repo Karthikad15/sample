@@ -458,7 +458,7 @@
       ctx.fillRect(px - 6, h * 0.82, pillarW + 12, 18);
     }
 
-    // 4. Visible water channels (bottom oasis canal & side aqueducts)
+    // 4. Water Source at the bottom & Water Collection Tank at the top
     const canalTop = h * 0.86;
     const waterGrad = ctx.createLinearGradient(0, canalTop, 0, h);
     waterGrad.addColorStop(0, "#1d7a85");
@@ -467,8 +467,8 @@
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, canalTop, w, h - canalTop);
 
-    // Animated water ripples
-    ctx.strokeStyle = "rgba(130, 238, 232, 0.28)";
+    // Animated water ripples in bottom source
+    ctx.strokeStyle = "rgba(130, 238, 232, 0.32)";
     ctx.lineWidth = 1.5;
     for (let i = 0; i < 4; i++) {
       const y = canalTop + 12 + i * 14;
@@ -480,6 +480,84 @@
       }
       ctx.stroke();
     }
+
+    // Top Water Collection Tank
+    const tankW = Math.min(220, w * 0.28);
+    const tankH = 34;
+    const tankX = (w - tankW) / 2;
+    const tankY = 14;
+
+    ctx.fillStyle = "rgba(13, 57, 68, 0.85)";
+    ctx.fillRect(tankX, tankY, tankW, tankH);
+
+    // Water level inside top tank with gentle surface wave
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tankX + 3, tankY + 8, tankW - 6, tankH - 11);
+    ctx.clip();
+    const tankWaterGrad = ctx.createLinearGradient(0, tankY, 0, tankY + tankH);
+    tankWaterGrad.addColorStop(0, "#4de2d8");
+    tankWaterGrad.addColorStop(1, "#166875");
+    ctx.fillStyle = tankWaterGrad;
+    ctx.beginPath();
+    ctx.moveTo(tankX, tankY + tankH);
+    for (let x = tankX; x <= tankX + tankW; x += 12) {
+      const wy = tankY + 12 + Math.sin(x * 0.06 + timeSec * 3) * 2;
+      ctx.lineTo(x, wy);
+    }
+    ctx.lineTo(tankX + tankW, tankY + tankH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Sandstone frame around top tank
+    ctx.strokeStyle = "#e3b372";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(tankX, tankY, tankW, tankH);
+
+    // Smooth water pipes/channels from bottom source up to top collection tank
+    const pipeLeftX = w * 0.04 + pillarW + 10;
+    const pipeRightX = w - w * 0.04 - pillarW - 10;
+    const pipeTopY = tankY + tankH / 2;
+    const pipeBottomY = canalTop + 6;
+
+    const drawWaterPipe = (px, targetX) => {
+      // Stone pipe casing
+      ctx.strokeStyle = "rgba(74, 43, 24, 0.9)";
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(px, pipeBottomY);
+      ctx.lineTo(px, pipeTopY);
+      ctx.lineTo(targetX, pipeTopY);
+      ctx.stroke();
+
+      // Inner water stream
+      ctx.strokeStyle = "rgba(42, 168, 178, 0.75)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(px, pipeBottomY);
+      ctx.lineTo(px, pipeTopY);
+      ctx.lineTo(targetX, pipeTopY);
+      ctx.stroke();
+
+      // Smooth flowing water highlights moving upward & into the tank
+      ctx.save();
+      ctx.strokeStyle = "rgba(180, 250, 246, 0.9)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 22]);
+      ctx.lineDashOffset = timeSec * 55;
+      ctx.beginPath();
+      ctx.moveTo(px, pipeBottomY);
+      ctx.lineTo(px, pipeTopY);
+      ctx.lineTo(targetX, pipeTopY);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawWaterPipe(pipeLeftX, tankX);
+    drawWaterPipe(pipeRightX, tankX + tankW);
 
     // 5. Clear sandstone platforms framing the playable arena
     const platforms = [
