@@ -46,6 +46,7 @@
   const pumpUpBtn = document.getElementById("pumpUpBtn");
   const pumpDownBtn = document.getElementById("pumpDownBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const restartLevelBtn = document.getElementById("restartLevelBtn");
   const completeMenuBtn = document.getElementById("completeMenuBtn");
 
   // Glyph definitions
@@ -461,6 +462,8 @@
           state.speedMultiplier = 1 + currentLvl * 0.12;
           startGame();
         } else {
+          spawnBurst(state.cx, state.cy - 40, "#f4c55b", 28);
+          spawnBurst(state.cx, state.cy - 40, "#4de2d8", 20);
           setMode("levelcomplete");
           updateHUD();
         }
@@ -1114,6 +1117,7 @@
   pauseMenuBtn.addEventListener("click", openMainMenu);
   gameOverMenuBtn.addEventListener("click", openMainMenu);
   completeMenuBtn.addEventListener("click", openMainMenu);
+  restartLevelBtn.addEventListener("click", startGame);
   nextLevelBtn.addEventListener("click", () => {
     if (state.isTutorial) {
       state.startWave = 2;
