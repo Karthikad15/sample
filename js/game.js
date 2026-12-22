@@ -120,6 +120,8 @@
     screw2Speed: 0,
     leftFlow: 0,
     rightFlow: 0,
+    leftBlocked: false,
+    rightBlocked: false,
     tankFill: 0.2, // 0.15 to 0.95
     isTutorial: true,
     isLevel2: false,
@@ -330,8 +332,23 @@
     }
     state.screwAngle += state.screwSpeed * dt;
 
-    // Smooth, beginner-friendly water flow inertia for Left Pipe
-    const targetLeftFlow = state.screwSpeed * 12;
+    // Collision detection: check if moving sandstone gates block left/right pipes in Final Level
+    state.leftBlocked = false;
+    state.rightBlocked = false;
+    if (state.isFinalLevel) {
+      const t = state.lastTime * 0.001;
+      const pillarW = Math.max(36, Math.min(64, state.width * 0.055));
+      const pipeLeftX = state.width * 0.04 + pillarW + 10;
+      const pipeRightX = state.width - state.width * 0.04 - pillarW - 10;
+      const gateHalfW = 17;
+      const leftGateCenter = pipeLeftX + Math.sin(t * 1.4) * 32;
+      const rightGateCenter = pipeRightX + Math.sin(t * 1.4 + Math.PI) * 32;
+      state.leftBlocked = Math.abs(leftGateCenter - pipeLeftX) < gateHalfW + 3;
+      state.rightBlocked = Math.abs(rightGateCenter - pipeRightX) < gateHalfW + 3;
+    }
+
+    // Smooth, beginner-friendly water flow inertia for Left Pipe (stops if blocked)
+    const targetLeftFlow = state.leftBlocked ? 0 : state.screwSpeed * 12;
     state.leftFlow += (targetLeftFlow - state.leftFlow) * Math.min(1, dt * 6);
 
     // Archimedes Screw 2 rotation in Level 3, 4 & Final Level (ArrowRight / ArrowUp / L)
@@ -348,8 +365,9 @@
       state.screw2Angle += state.screw2Speed * dt;
     }
 
-    // Smooth water flow inertia for Right Pipe (mirrors Left Pipe in Level 2)
-    const targetRightFlow = (state.isLevel3 || state.isLevel4 || state.isFinalLevel ? state.screw2Speed : state.screwSpeed) * 12;
+    // Smooth water flow inertia for Right Pipe (mirrors Left Pipe in Level 2, stops if blocked)
+    const rawRightSpeed = state.isLevel3 || state.isLevel4 || state.isFinalLevel ? state.screw2Speed : state.screwSpeed;
+    const targetRightFlow = state.rightBlocked ? 0 : rawRightSpeed * 12;
     state.rightFlow += (targetRightFlow - state.rightFlow) * Math.min(1, dt * 6);
 
     if (state.isLevel4 || state.isFinalLevel) {
@@ -358,7 +376,9 @@
         state.windDir *= -1;
         state.windTimer = 6.5;
       }
-      const combined = Math.max(0, state.screwSpeed) + Math.max(0, state.screw2Speed);
+      const leftContrib = state.leftBlocked ? 0 : Math.max(0, state.screwSpeed);
+      const rightContrib = state.rightBlocked ? 0 : Math.max(0, state.screw2Speed);
+      const combined = leftContrib + rightContrib;
       if (combined > 0.1) {
         const rate = state.isFinalLevel ? 0.018 : 0.022;
         state.tankFill = Math.min(0.95, state.tankFill + combined * rate * dt);
@@ -368,7 +388,9 @@
       }
     } else if (state.isLevel3) {
       // Both pumps contribute to filling the final collection tank
-      const combined = Math.max(0, state.screwSpeed) + Math.max(0, state.screw2Speed);
+      const leftContrib = state.leftBlocked ? 0 : Math.max(0, state.screwSpeed);
+      const rightContrib = state.rightBlocked ? 0 : Math.max(0, state.screw2Speed);
+      const combined = leftContrib + rightContrib;
       if (combined > 0.1) {
         state.tankFill = Math.min(0.95, state.tankFill + combined * 0.025 * dt);
       }
@@ -625,7 +647,7 @@
     const pipeTopY = tankY + tankH / 2;
     const pipeBottomY = canalTop + 6;
 
-    const drawWaterPipe = (px, targetX, flowVal = state.leftFlow) => {
+    const drawWaterPipe = (px, targetX, flowVal = state.leftFlow, isBlocked = false) => {
       // Stone pipe casing
       ctx.strokeStyle = "rgba(74, 43, 24, 0.9)";
       ctx.lineWidth = 12;
@@ -637,8 +659,8 @@
       ctx.lineTo(targetX, pipeTopY);
       ctx.stroke();
 
-      // Inner water stream
-      ctx.strokeStyle = "rgba(42, 168, 178, 0.75)";
+      // Inner water stream (dims when blocked by an obstacle)
+      ctx.strokeStyle = isBlocked ? "rgba(42, 95, 105, 0.4)" : "rgba(42, 168, 178, 0.75)";
       ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.moveTo(px, pipeBottomY);
@@ -647,21 +669,23 @@
       ctx.stroke();
 
       // Smooth flowing water highlights responding directly to pump rotation
-      ctx.save();
-      ctx.strokeStyle = flowVal > 2 ? "rgba(180, 250, 246, 0.95)" : "rgba(140, 225, 225, 0.45)";
-      ctx.lineWidth = flowVal > 2 ? 3.5 : 2.2;
-      ctx.setLineDash([14, 22]);
-      ctx.lineDashOffset = timeSec * 14 + flowVal * 1.6;
-      ctx.beginPath();
-      ctx.moveTo(px, pipeBottomY);
-      ctx.lineTo(px, pipeTopY);
-      ctx.lineTo(targetX, pipeTopY);
-      ctx.stroke();
-      ctx.restore();
+      if (!isBlocked) {
+        ctx.save();
+        ctx.strokeStyle = flowVal > 2 ? "rgba(180, 250, 246, 0.95)" : "rgba(140, 225, 225, 0.45)";
+        ctx.lineWidth = flowVal > 2 ? 3.5 : 2.2;
+        ctx.setLineDash([14, 22]);
+        ctx.lineDashOffset = timeSec * 14 + flowVal * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px, pipeBottomY);
+        ctx.lineTo(px, pipeTopY);
+        ctx.lineTo(targetX, pipeTopY);
+        ctx.stroke();
+        ctx.restore();
+      }
     };
 
-    drawWaterPipe(pipeLeftX, tankX, state.leftFlow);
-    drawWaterPipe(pipeRightX, tankX + tankW, state.rightFlow);
+    drawWaterPipe(pipeLeftX, tankX, state.leftFlow, state.leftBlocked);
+    drawWaterPipe(pipeRightX, tankX + tankW, state.rightFlow, state.rightBlocked);
     if (state.isLevel4 || state.isFinalLevel) {
       // Third central water channel connecting bottom source to top collection tank
       drawWaterPipe(state.cx, state.cx, (state.leftFlow + state.rightFlow) * 0.5);
