@@ -10,6 +10,7 @@
   const comboEl = document.getElementById("comboValue");
   const livesEl = document.getElementById("livesValue");
   const eurekaFillEl = document.getElementById("eurekaFill");
+  const waterPctLabelEl = document.getElementById("waterPctLabel");
 
   const startOverlay = document.getElementById("startOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
@@ -193,11 +194,14 @@
   }
 
   function updateHUD() {
+    const lvl = getCurrentLevelNumber();
+    const waterPct = Math.max(0, Math.min(100, Math.round(((state.tankFill - 0.2) / 0.7) * 100)));
     scoreEl.textContent = state.score;
-    waveEl.textContent = state.wave;
-    comboEl.textContent = `x${state.combo}`;
+    waveEl.textContent = `${lvl}/5`;
+    comboEl.textContent = state.mode === "levelcomplete" ? "✓ Done" : state.mode === "paused" ? "Paused" : "Pumping";
     livesEl.textContent = "♥".repeat(Math.max(0, state.lives)) || "—";
-    eurekaFillEl.style.width = `${Math.min(100, state.eureka)}%`;
+    eurekaFillEl.style.width = `${waterPct}%`;
+    if (waterPctLabelEl) waterPctLabelEl.textContent = `${waterPct}%`;
   }
 
   function setMode(newMode) {
@@ -415,7 +419,9 @@
 
     // Level 1, 2, 3, 4 & Final Level: water-pumping levels — fill the upper collection tank
     if (state.isTutorial || state.isLevel2 || state.isLevel3 || state.isLevel4 || state.isFinalLevel) {
+      updateHUD();
       if (state.tankFill >= 0.9) {
+        state.score += 100 * getCurrentLevelNumber();
         const currentLvl = getCurrentLevelNumber();
         markLevelCompleted(currentLvl);
         audio.tone(784, 0.22, "triangle", 0.09);
@@ -427,6 +433,7 @@
           startGame();
         } else {
           setMode("levelcomplete");
+          updateHUD();
         }
       }
       return;
