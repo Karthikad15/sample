@@ -109,6 +109,10 @@
     waveTarget: 10,
     shakeTime: 0,
     solarRayTime: 0,
+    screwAngle: 0,
+    screwSpeed: 0,
+    tankFill: 0.35, // 0.15 to 0.95
+    keys: {},
     lastTime: 0
   };
 
@@ -284,6 +288,28 @@
 
     if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
     if (state.solarRayTime > 0) state.solarRayTime = Math.max(0, state.solarRayTime - dt);
+
+    // Archimedes Screw rotation via keyboard (A/D or Left/Right)
+    let inputSpin = 0;
+    if (state.keys["KeyD"] || state.keys["ArrowRight"] || state.keys["KeyW"] || state.keys["ArrowUp"]) {
+      inputSpin += 1;
+    }
+    if (state.keys["KeyA"] || state.keys["ArrowLeft"] || state.keys["KeyS"] || state.keys["ArrowDown"]) {
+      inputSpin -= 1;
+    }
+    if (inputSpin !== 0) {
+      state.screwSpeed = inputSpin * 4.5;
+    } else {
+      state.screwSpeed *= Math.pow(0.08, dt); // smooth damping
+      if (Math.abs(state.screwSpeed) < 0.02) state.screwSpeed = 0;
+    }
+
+    state.screwAngle += state.screwSpeed * dt;
+    if (state.screwSpeed > 0.1) {
+      state.tankFill = Math.min(0.95, state.tankFill + state.screwSpeed * 0.015 * dt);
+    } else if (state.screwSpeed < -0.1) {
+      state.tankFill = Math.max(0.15, state.tankFill + state.screwSpeed * 0.01 * dt);
+    }
 
     // Spawn enemies
     state.spawnTimer -= dt;
@@ -490,11 +516,12 @@
     ctx.fillStyle = "rgba(13, 57, 68, 0.85)";
     ctx.fillRect(tankX, tankY, tankW, tankH);
 
-    // Water level inside top tank with gentle surface wave
+    // Water level inside top tank with gentle surface wave (driven by tankFill)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(tankX + 3, tankY + 8, tankW - 6, tankH - 11);
+    ctx.rect(tankX + 3, tankY + 4, tankW - 6, tankH - 7);
     ctx.clip();
+    const waterTopY = tankY + tankH - (tankH - 8) * state.tankFill;
     const tankWaterGrad = ctx.createLinearGradient(0, tankY, 0, tankY + tankH);
     tankWaterGrad.addColorStop(0, "#4de2d8");
     tankWaterGrad.addColorStop(1, "#166875");
@@ -502,7 +529,7 @@
     ctx.beginPath();
     ctx.moveTo(tankX, tankY + tankH);
     for (let x = tankX; x <= tankX + tankW; x += 12) {
-      const wy = tankY + 12 + Math.sin(x * 0.06 + timeSec * 3) * 2;
+      const wy = waterTopY + Math.sin(x * 0.06 + timeSec * 3) * 1.8;
       ctx.lineTo(x, wy);
     }
     ctx.lineTo(tankX + tankW, tankY + tankH);
@@ -547,7 +574,7 @@
       ctx.strokeStyle = "rgba(180, 250, 246, 0.9)";
       ctx.lineWidth = 3;
       ctx.setLineDash([14, 22]);
-      ctx.lineDashOffset = timeSec * 55;
+      ctx.lineDashOffset = timeSec * 35 + state.screwAngle * 18;
       ctx.beginPath();
       ctx.moveTo(px, pipeBottomY);
       ctx.lineTo(px, pipeTopY);
@@ -558,6 +585,9 @@
 
     drawWaterPipe(pipeLeftX, tankX);
     drawWaterPipe(pipeRightX, tankX + tankW);
+
+    // 4b. Rotating Archimedes Screw Pump (mounted on the left water channel)
+    drawArchimedesScrew(pipeLeftX, pipeBottomY - 14, pipeLeftX, pipeTopY + 28);
 
     // 5. Clear sandstone platforms framing the playable arena
     const platforms = [
@@ -574,6 +604,71 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(plat.x, plat.y, plat.pw, plat.ph);
     }
+  }
+
+  function drawArchimedesScrew(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const radius = 16;
+
+    ctx.save();
+    ctx.translate(x1, y1);
+    ctx.rotate(angle);
+
+    // Translucent glass/stone cylinder housing
+    ctx.fillStyle = "rgba(22, 42, 52, 0.72)";
+    ctx.strokeStyle = "#e3b372";
+    ctx.lineWidth = 2;
+    ctx.fillRect(0, -radius, len, radius * 2);
+    ctx.strokeRect(0, -radius, len, radius * 2);
+
+    // Central bronze shaft
+    ctx.strokeStyle = "#b48a34";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+
+    // Helical screw blades + water pockets moving upward as screwAngle increases
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(2, -radius + 2, len - 4, radius * 2 - 4);
+    ctx.clip();
+
+    const turns = 7;
+    const step = 4;
+    ctx.strokeStyle = "#f4c55b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 0; x <= len; x += step) {
+      const phase = (x / len) * Math.PI * 2 * turns - state.screwAngle;
+      const y = Math.sin(phase) * (radius - 4);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Water pockets trapped between screw coils
+    for (let i = 0; i < turns; i++) {
+      const norm = ((i / turns) + (state.screwAngle / (Math.PI * 2 * turns))) % 1;
+      const wx = (norm < 0 ? norm + 1 : norm) * len;
+      ctx.fillStyle = "rgba(77, 226, 216, 0.85)";
+      ctx.beginPath();
+      ctx.arc(wx, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // Small control hint beside the screw
+    ctx.save();
+    ctx.fillStyle = "rgba(244, 197, 91, 0.85)";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText("A/D or Scroll: Rotate Screw", x1 + 24, (y1 + y2) / 2);
+    ctx.restore();
   }
 
   function draw() {
@@ -686,6 +781,7 @@
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   window.addEventListener("keydown", (e) => {
+    state.keys[e.code] = true;
     if (e.code === "Space") {
       e.preventDefault();
       if (state.mode === "playing") fireBolt();
@@ -711,6 +807,20 @@
     setMode("start");
     showMenuPanel(menuHome);
   }
+
+  window.addEventListener("keyup", (e) => {
+    state.keys[e.code] = false;
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== "playing") return;
+      e.preventDefault();
+      state.screwSpeed = Math.max(-6, Math.min(6, state.screwSpeed - Math.sign(e.deltaY) * 2.5));
+    },
+    { passive: false }
+  );
 
   startBtn.addEventListener("click", startGame);
   startLevelBtn.addEventListener("click", startGame);
