@@ -122,6 +122,9 @@
     isTutorial: true,
     isLevel2: false,
     isLevel3: false,
+    isLevel4: false,
+    windDir: 1, // 1 = right, -1 = left
+    windTimer: 6,
     keys: {},
     lastTime: 0
   };
@@ -150,7 +153,10 @@
     state.isTutorial = state.startWave === 1;
     state.isLevel2 = state.startWave === 2;
     state.isLevel3 = state.startWave === 5;
-    state.tankFill = state.isTutorial || state.isLevel2 || state.isLevel3 ? 0.2 : 0.35;
+    state.isLevel4 = state.startWave === 8;
+    state.windDir = 1;
+    state.windTimer = 6;
+    state.tankFill = state.isTutorial || state.isLevel2 || state.isLevel3 || state.isLevel4 ? 0.2 : 0.35;
     state.combo = 1;
     state.lives = 3;
     state.eureka = 0;
@@ -320,8 +326,8 @@
     }
     state.screwAngle += state.screwSpeed * dt;
 
-    // Archimedes Screw 2 rotation in Level 3 (ArrowRight / ArrowUp)
-    if (state.isLevel3) {
+    // Archimedes Screw 2 rotation in Level 3 & Level 4 (ArrowRight / ArrowUp / L)
+    if (state.isLevel3 || state.isLevel4) {
       let inputSpin2 = 0;
       if (state.keys["ArrowRight"] || state.keys["ArrowUp"] || state.keys["KeyL"]) inputSpin2 += 1;
       if (state.keys["ArrowLeft"] || state.keys["ArrowDown"] || state.keys["KeyJ"]) inputSpin2 -= 1;
@@ -334,7 +340,20 @@
       state.screw2Angle += state.screw2Speed * dt;
     }
 
-    if (state.isLevel3) {
+    if (state.isLevel4) {
+      state.windTimer -= dt;
+      if (state.windTimer <= 0) {
+        state.windDir *= -1;
+        state.windTimer = 6.5;
+      }
+      const combined = Math.max(0, state.screwSpeed) + Math.max(0, state.screw2Speed);
+      if (combined > 0.1) {
+        state.tankFill = Math.min(0.95, state.tankFill + combined * 0.022 * dt);
+      } else {
+        // Very gentle evaporation/wind drift when idle, never frustrating
+        state.tankFill = Math.max(0.2, state.tankFill - 0.006 * dt);
+      }
+    } else if (state.isLevel3) {
       // Both pumps contribute to filling the final collection tank
       const combined = Math.max(0, state.screwSpeed) + Math.max(0, state.screw2Speed);
       if (combined > 0.1) {
@@ -347,8 +366,8 @@
       state.tankFill = Math.max(0.15, state.tankFill + state.screwSpeed * 0.01 * dt);
     }
 
-    // Level 1, 2 & 3: water-pumping levels — fill the upper collection tank
-    if (state.isTutorial || state.isLevel2 || state.isLevel3) {
+    // Level 1, 2, 3 & 4: water-pumping levels — fill the upper collection tank
+    if (state.isTutorial || state.isLevel2 || state.isLevel3 || state.isLevel4) {
       if (state.tankFill >= 0.9) {
         audio.tone(784, 0.22, "triangle", 0.09);
         setMode("levelcomplete");
@@ -630,11 +649,31 @@
 
     drawWaterPipe(pipeLeftX, tankX);
     drawWaterPipe(pipeRightX, tankX + tankW);
+    if (state.isLevel4) {
+      // Third central water channel connecting bottom source to top collection tank
+      drawWaterPipe(state.cx, state.cx);
+    }
 
     // 4b. Rotating Archimedes Screw Pump(s)
-    drawArchimedesScrew(pipeLeftX, pipeBottomY - 14, pipeLeftX, pipeTopY + 28, state.screwAngle, state.isLevel3 ? "Hold D (▲)" : "A/D or Scroll: Rotate Screw");
-    if (state.isLevel3) {
+    drawArchimedesScrew(pipeLeftX, pipeBottomY - 14, pipeLeftX, pipeTopY + 28, state.screwAngle, state.isLevel3 || state.isLevel4 ? "Hold D (▲)" : "A/D or Scroll: Rotate Screw");
+    if (state.isLevel3 || state.isLevel4) {
       drawArchimedesScrew(pipeRightX, pipeBottomY - 14, pipeRightX, pipeTopY + 28, state.screw2Angle, "Hold → / L (▲)");
+    }
+
+    // 4c. Gentle Desert Wind streaks in Level 4
+    if (state.isLevel4) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(244, 197, 91, 0.22)";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        const y = h * (0.2 + i * 0.11);
+        const offset = ((timeSec * 55 * state.windDir + i * 140) % (w + 160) + (w + 160)) % (w + 160) - 80;
+        ctx.beginPath();
+        ctx.moveTo(offset, y);
+        ctx.lineTo(offset + 52 * state.windDir, y + Math.sin(timeSec * 2 + i) * 3);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 5. Clear sandstone platforms framing the playable arena
@@ -803,8 +842,8 @@
     // Next glyph preview badge
     drawPolygon(state.cx + 38, state.cy + 34, 8, nxt.sides, 0, nxt.color, 0.3);
 
-    // Level 1, 2 & 3 guidance
-    if ((state.isTutorial || state.isLevel2 || state.isLevel3) && state.mode === "playing") {
+    // Level 1, 2, 3 & 4 guidance
+    if ((state.isTutorial || state.isLevel2 || state.isLevel3 || state.isLevel4) && state.mode === "playing") {
       const pct = Math.round(((state.tankFill - 0.2) / 0.7) * 100);
       ctx.save();
       ctx.textAlign = "center";
@@ -814,13 +853,18 @@
         ? "LEVEL 1: ROTATE THE ARCHIMEDES SCREW TO FILL THE UPPER TANK"
         : state.isLevel2
           ? "LEVEL 2: PUMP WATER THROUGH BOTH CONNECTED PIPES INTO THE TANK"
-          : "LEVEL 3: ROTATE BOTH SCREW PUMPS TO FILL THE FINAL TANK";
+          : state.isLevel3
+            ? "LEVEL 3: ROTATE BOTH SCREW PUMPS TO FILL THE FINAL TANK"
+            : "LEVEL 4: THREE CHANNELS & GENTLE DESERT WIND";
       ctx.fillText(title, state.cx, 74);
       ctx.fillStyle = "#4de2d8";
       ctx.font = "600 13px Segoe UI, sans-serif";
-      const hint = state.isLevel3
-        ? `Left Pump: D  •  Right Pump: → or L  •  Tank: ${Math.max(0, Math.min(100, pct))}%`
-        : `Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`;
+      const windLabel = state.windDir > 0 ? "Wind: Gentle →" : "Wind: Gentle ←";
+      const hint = state.isLevel4
+        ? `Left: D  •  Right: → / L  •  ${windLabel}  •  Tank: ${Math.max(0, Math.min(100, pct))}%`
+        : state.isLevel3
+          ? `Left Pump: D  •  Right Pump: → or L  •  Tank: ${Math.max(0, Math.min(100, pct))}%`
+          : `Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`;
       ctx.fillText(hint, state.cx, 96);
       ctx.restore();
     }
@@ -920,8 +964,16 @@
   gameOverMenuBtn.addEventListener("click", openMainMenu);
   completeMenuBtn.addEventListener("click", openMainMenu);
   nextLevelBtn.addEventListener("click", () => {
-    state.startWave = state.isTutorial ? 2 : 5;
-    state.speedMultiplier = state.isTutorial ? 1.05 : 1.3;
+    if (state.isTutorial) {
+      state.startWave = 2;
+      state.speedMultiplier = 1.05;
+    } else if (state.isLevel2) {
+      state.startWave = 5;
+      state.speedMultiplier = 1.3;
+    } else {
+      state.startWave = 8;
+      state.speedMultiplier = 1.5;
+    }
     startGame();
   });
 
