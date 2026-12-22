@@ -118,6 +118,7 @@
     screwSpeed: 0,
     tankFill: 0.2, // 0.15 to 0.95
     isTutorial: true,
+    isLevel2: false,
     keys: {},
     lastTime: 0
   };
@@ -144,7 +145,8 @@
     state.score = 0;
     state.wave = state.startWave;
     state.isTutorial = state.startWave === 1;
-    state.tankFill = state.isTutorial ? 0.2 : 0.35;
+    state.isLevel2 = state.startWave === 2;
+    state.tankFill = state.isTutorial || state.isLevel2 ? 0.2 : 0.35;
     state.combo = 1;
     state.lives = 3;
     state.eureka = 0;
@@ -315,14 +317,14 @@
 
     state.screwAngle += state.screwSpeed * dt;
     if (state.screwSpeed > 0.1) {
-      const fillRate = state.isTutorial ? 0.045 : 0.015;
+      const fillRate = state.isTutorial || state.isLevel2 ? 0.04 : 0.015;
       state.tankFill = Math.min(0.95, state.tankFill + state.screwSpeed * fillRate * dt);
     } else if (state.screwSpeed < -0.1) {
       state.tankFill = Math.max(0.15, state.tankFill + state.screwSpeed * 0.01 * dt);
     }
 
-    // Level 1 Tutorial: no enemies, obstacles, or wind — just fill the upper tank
-    if (state.isTutorial) {
+    // Level 1 & Level 2: peaceful water-pumping puzzles — fill the upper tank
+    if (state.isTutorial || state.isLevel2) {
       if (state.tankFill >= 0.9) {
         audio.tone(784, 0.22, "triangle", 0.09);
         setMode("levelcomplete");
@@ -773,14 +775,17 @@
     // Next glyph preview badge
     drawPolygon(state.cx + 38, state.cy + 34, 8, nxt.sides, 0, nxt.color, 0.3);
 
-    // Level 1 Tutorial guidance
-    if (state.isTutorial && state.mode === "playing") {
+    // Level 1 & Level 2 guidance
+    if ((state.isTutorial || state.isLevel2) && state.mode === "playing") {
       const pct = Math.round(((state.tankFill - 0.2) / 0.7) * 100);
       ctx.save();
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(255, 242, 198, 0.95)";
       ctx.font = "700 15px Segoe UI, sans-serif";
-      ctx.fillText("LEVEL 1: ROTATE THE ARCHIMEDES SCREW TO FILL THE UPPER TANK", state.cx, 74);
+      const title = state.isTutorial
+        ? "LEVEL 1: ROTATE THE ARCHIMEDES SCREW TO FILL THE UPPER TANK"
+        : "LEVEL 2: PUMP WATER THROUGH BOTH CONNECTED PIPES INTO THE TANK";
+      ctx.fillText(title, state.cx, 74);
       ctx.fillStyle = "#4de2d8";
       ctx.font = "600 13px Segoe UI, sans-serif";
       ctx.fillText(`Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`, state.cx, 96);
@@ -882,8 +887,8 @@
   gameOverMenuBtn.addEventListener("click", openMainMenu);
   completeMenuBtn.addEventListener("click", openMainMenu);
   nextLevelBtn.addEventListener("click", () => {
-    state.startWave = 3;
-    state.speedMultiplier = 1.15;
+    state.startWave = state.isTutorial ? 2 : 5;
+    state.speedMultiplier = state.isTutorial ? 1.05 : 1.3;
     startGame();
   });
 
