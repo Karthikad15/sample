@@ -13,6 +13,7 @@
 
   const startOverlay = document.getElementById("startOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
 
   const finalScoreEl = document.getElementById("finalScore");
@@ -43,6 +44,8 @@
   const levelCards = document.querySelectorAll(".level-card");
   const pumpUpBtn = document.getElementById("pumpUpBtn");
   const pumpDownBtn = document.getElementById("pumpDownBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const completeMenuBtn = document.getElementById("completeMenuBtn");
 
   // Glyph definitions
   const GLYPHS = [
@@ -113,7 +116,8 @@
     solarRayTime: 0,
     screwAngle: 0,
     screwSpeed: 0,
-    tankFill: 0.35, // 0.15 to 0.95
+    tankFill: 0.2, // 0.15 to 0.95
+    isTutorial: true,
     keys: {},
     lastTime: 0
   };
@@ -139,6 +143,8 @@
   function resetGame() {
     state.score = 0;
     state.wave = state.startWave;
+    state.isTutorial = state.startWave === 1;
+    state.tankFill = state.isTutorial ? 0.2 : 0.35;
     state.combo = 1;
     state.lives = 3;
     state.eureka = 0;
@@ -168,6 +174,7 @@
     state.mode = newMode;
     startOverlay.classList.toggle("visible", newMode === "start");
     pauseOverlay.classList.toggle("visible", newMode === "paused");
+    levelCompleteOverlay.classList.toggle("visible", newMode === "levelcomplete");
     gameOverOverlay.classList.toggle("visible", newMode === "gameover");
   }
 
@@ -308,9 +315,19 @@
 
     state.screwAngle += state.screwSpeed * dt;
     if (state.screwSpeed > 0.1) {
-      state.tankFill = Math.min(0.95, state.tankFill + state.screwSpeed * 0.015 * dt);
+      const fillRate = state.isTutorial ? 0.045 : 0.015;
+      state.tankFill = Math.min(0.95, state.tankFill + state.screwSpeed * fillRate * dt);
     } else if (state.screwSpeed < -0.1) {
       state.tankFill = Math.max(0.15, state.tankFill + state.screwSpeed * 0.01 * dt);
+    }
+
+    // Level 1 Tutorial: no enemies, obstacles, or wind — just fill the upper tank
+    if (state.isTutorial) {
+      if (state.tankFill >= 0.9) {
+        audio.tone(784, 0.22, "triangle", 0.09);
+        setMode("levelcomplete");
+      }
+      return;
     }
 
     // Spawn enemies
@@ -756,6 +773,20 @@
     // Next glyph preview badge
     drawPolygon(state.cx + 38, state.cy + 34, 8, nxt.sides, 0, nxt.color, 0.3);
 
+    // Level 1 Tutorial guidance
+    if (state.isTutorial && state.mode === "playing") {
+      const pct = Math.round(((state.tankFill - 0.2) / 0.7) * 100);
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(255, 242, 198, 0.95)";
+      ctx.font = "700 15px Segoe UI, sans-serif";
+      ctx.fillText("LEVEL 1: ROTATE THE ARCHIMEDES SCREW TO FILL THE UPPER TANK", state.cx, 74);
+      ctx.fillStyle = "#4de2d8";
+      ctx.font = "600 13px Segoe UI, sans-serif";
+      ctx.fillText(`Hold D / →, Scroll Up, or Hold ▲  •  Tank: ${Math.max(0, Math.min(100, pct))}%`, state.cx, 96);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -849,6 +880,12 @@
   pauseBtn.addEventListener("click", togglePause);
   pauseMenuBtn.addEventListener("click", openMainMenu);
   gameOverMenuBtn.addEventListener("click", openMainMenu);
+  completeMenuBtn.addEventListener("click", openMainMenu);
+  nextLevelBtn.addEventListener("click", () => {
+    state.startWave = 3;
+    state.speedMultiplier = 1.15;
+    startGame();
+  });
 
   levelsBtn.addEventListener("click", () => showMenuPanel(menuLevels));
   instructionsBtn.addEventListener("click", () => showMenuPanel(menuInstructions));
